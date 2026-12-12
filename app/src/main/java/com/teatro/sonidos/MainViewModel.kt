@@ -154,14 +154,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ----- Marcas en el guion -----
 
-    fun addCue(playId: String, soundId: String, start: Int, end: Int) = modify(playId) { play ->
-        val exists = play.cues.any { it.soundId == soundId && it.start == start && it.end == end }
-        if (exists || start < 0 || end > play.script.length || start >= end) {
+    fun addCue(playId: String, soundId: String, start: Int, end: Int, color: Int) = modify(playId) { play ->
+        val existing = play.cues.firstOrNull { it.soundId == soundId && it.start == start && it.end == end }
+        if (existing != null) {
+            // Ya estaba marcado: solo se cambia el color.
+            play.copy(cues = play.cues.map { if (it.id == existing.id) it.copy(color = color) else it })
+        } else if (start < 0 || end > play.script.length || start >= end) {
             play
         } else {
-            val cue = Cue(newId(), soundId, start, end, play.script.substring(start, end))
+            val cue = Cue(newId(), soundId, start, end, play.script.substring(start, end), color)
             play.copy(cues = (play.cues + cue).sortedBy { it.start })
         }
+    }
+
+    fun setCueColor(playId: String, cueId: String, color: Int) = modify(playId) { play ->
+        play.copy(cues = play.cues.map { if (it.id == cueId) it.copy(color = color) else it })
     }
 
     fun removeCue(playId: String, cueId: String) = modify(playId) { play ->
