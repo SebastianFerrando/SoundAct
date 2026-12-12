@@ -15,6 +15,7 @@ data class Cue(
     val start: Int,
     val end: Int,
     val text: String,
+    val color: Int = 0,
 )
 
 data class Play(
