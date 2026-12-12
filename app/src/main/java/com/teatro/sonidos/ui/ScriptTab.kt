@@ -2,10 +2,14 @@ package com.teatro.sonidos.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -13,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.AnnotatedString
@@ -25,6 +30,47 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.teatro.sonidos.*
+
+// ===== COLORES DE RESALTADO =====
+// Para cambiar un color edita el número que va después de 0xFF.
+// Agrega los nuevos al final, para no alterar las marcas ya guardadas.
+private val MarkColors = listOf(
+    Color(0xFF6B5A14), // Amarillo
+    Color(0xFF285436), // Verde
+    Color(0xFF1F4A73), // Azul
+    Color(0xFF6E2F4E), // Rosado
+    Color(0xFF4A3670), // Morado
+    Color(0xFF7A3D17), // Naranja
+)
+
+private fun markColor(index: Int) = MarkColors.getOrElse(index) { MarkColors.first() }
+
+/** Fila de círculos para elegir color; el elegido tiene borde claro. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColorPicker(current: Int, onPick: (Int) -> Unit) {
+    FlowRow(
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        MarkColors.forEachIndexed { index, color ->
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(color)
+                    .border(
+                        width = if (index == current) 3.dp else 1.dp,
+                        color = if (index == current) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.outline,
+                        shape = CircleShape,
+                    )
+                    .clickable { onPick(index) }
+            )
+        }
+    }
+}
 
 /** Una línea del guion y su posición dentro del texto completo. */
 private data class Line(val start: Int, val text: String) {
@@ -51,6 +97,8 @@ fun ScriptTab(
     val listState = rememberLazyListState()
     var fontSize by remember { mutableIntStateOf(18) }
     var editing by remember { mutableStateOf(false) }
+    // Último color usado.
+    var markIndex by remember { mutableIntStateOf(0) }
     // Texto marcado con el dedo: (inicio, fin) dentro del guion completo.
     var selected by remember(play.script) { mutableStateOf<TextRange?>(null) }
     // Rango para el que está abierto el menú de sonidos.
@@ -146,10 +194,11 @@ fun ScriptTab(
     menuFor?.let { range ->
         ModalBottomSheet(onDismissRequest = { menuFor = null }) {
             Text(
-                "Elegir sonido",
+                "Color y sonido",
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
+            ColorPicker(markIndex) { markIndex = it }
             LazyColumn(Modifier.weight(1f, fill = false)) {
                 itemsIndexed(play.sounds) { _, sound ->
                     ListItem(
@@ -164,7 +213,7 @@ fun ScriptTab(
                         },
                         trailingContent = {
                             FilledTonalButton(onClick = {
-                                vm.addCue(play.id, sound.id, range.min, range.max)
+                                vm.addCue(play.id, sound.id, range.min, range.max, markIndex)
                                 vm.player.stop(sound.id)
                                 menuFor = null
                                 selected = null
@@ -202,15 +251,16 @@ private fun ScriptLine(
     val touching = play.cues.filter { it.start < line.end && it.end > line.start }
     val startingHere = play.cues.filter { it.start >= line.start && it.start <= line.end }
     val mine = selected?.takeIf { it.min >= line.start && it.max <= line.end }
-    val highlight = MaterialTheme.colorScheme.primaryContainer
-    val highlightText = MaterialTheme.colorScheme.onPrimaryContainer
+    val highlightText = MaterialTheme.colorScheme.onSurface
+    // Marca cuyo menú de color está abierto.
+    var coloring by remember { mutableStateOf<String?>(null) }
 
     val marks = VisualTransformation { original ->
         val builder = AnnotatedString.Builder(original)
         touching.forEach { cue ->
             val from = (cue.start - line.start).coerceIn(0, original.length)
             val to = (cue.end - line.start).coerceIn(0, original.length)
-            builder.addStyle(SpanStyle(background = highlight, color = highlightText), from, to)
+            builder.addStyle(SpanStyle(background = markColor(cue.color), color = highlightText), from, to)
         }
         TransformedText(builder.toAnnotatedString(), OffsetMapping.Identity)
     }
@@ -260,10 +310,35 @@ private fun ScriptLine(
                         label = { Text(sound.name) },
                         leadingIcon = { Icon(if (playing) Icons.Default.Stop else Icons.Default.PlayArrow, null) },
                         trailingIcon = {
-                            IconButton(
-                                onClick = { vm.removeCue(play.id, cue.id) },
-                                modifier = Modifier.size(24.dp),
-                            ) { Icon(Icons.Default.Close, "Quitar marca") }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box {
+                                    // Círculo con el color actual: tócalo para cambiarlo.
+                                    Box(
+                                        Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(markColor(cue.color))
+                                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                            .clickable { coloring = cue.id }
+                                    )
+                                    DropdownMenu(
+                                        expanded = coloring == cue.id,
+                                        onDismissRequest = { coloring = null },
+                                    ) {
+                                        Box(Modifier.width(196.dp)) {
+                                            ColorPicker(cue.color) {
+                                                vm.setCueColor(play.id, cue.id, it)
+                                                coloring = null
+                                            }
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                IconButton(
+                                    onClick = { vm.removeCue(play.id, cue.id) },
+                                    modifier = Modifier.size(24.dp),
+                                ) { Icon(Icons.Default.Close, "Quitar marca") }
+                            }
                         },
                     )
                 }
