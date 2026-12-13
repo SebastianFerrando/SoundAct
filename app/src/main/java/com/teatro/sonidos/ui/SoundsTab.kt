@@ -5,16 +5,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.teatro.sonidos.MainViewModel
 import com.teatro.sonidos.Play
 import com.teatro.sonidos.Sound
+import kotlin.math.roundToInt
 
 @Composable
 fun SoundsTab(vm: MainViewModel, play: Play, onAddSounds: () -> Unit, onGoTo: (Int) -> Unit) {
@@ -43,7 +46,12 @@ fun SoundsTab(vm: MainViewModel, play: Play, onAddSounds: () -> Unit, onGoTo: (I
                             ListItem(
                                 headlineContent = { Text("${index + 1}. ${sound.name}") },
                                 supportingContent = { Text("«${cue.text}»", maxLines = 2) },
-                                trailingContent = { PlayButton(vm, sound) },
+                                trailingContent = {
+                                    Row {
+                                        ReverseButton(vm, play.id, sound)
+                                        PlayButton(vm, sound)
+                                    }
+                                },
                             )
                         }
                     }
@@ -70,6 +78,25 @@ fun SoundsTab(vm: MainViewModel, play: Play, onAddSounds: () -> Unit, onGoTo: (I
                                 IconButton(onClick = { renaming = sound }) { Icon(Icons.Default.Edit, "Renombrar") }
                                 IconButton(onClick = { deleting = sound }) { Icon(Icons.Default.Delete, "Eliminar") }
                             }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.VolumeUp,
+                                    "Volumen",
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                )
+                                Slider(
+                                    value = sound.volume,
+                                    onValueChange = { vm.setVolume(play.id, sound.id, it) },
+                                    onValueChangeFinished = { vm.saveVolume() },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    "${(sound.volume * 100).roundToInt()}%",
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.width(52.dp),
+                                )
+                            }
+                            ReverseButton(vm, play.id, sound)
                             if (cues.isEmpty()) {
                                 Text(
                                     "Sin usar en el guion",
@@ -101,6 +128,15 @@ fun SoundsTab(vm: MainViewModel, play: Play, onAddSounds: () -> Unit, onGoTo: (I
             "También se quitarán sus marcas en el guion.",
             { deleting = null },
         ) { vm.deleteSound(play.id, sound) }
+    }
+}
+
+@Composable
+private fun ReverseButton(vm: MainViewModel, playId: String, sound: Sound) {
+    val playing = vm.player.isPlaying(sound.id, reversed = true)
+    TextButton(onClick = { vm.toggleReversed(playId, sound) }) {
+        Icon(if (playing) Icons.Default.Stop else Icons.Default.FastRewind, null)
+        Text(if (playing) " Detener" else " Al revés")
     }
 }
 
