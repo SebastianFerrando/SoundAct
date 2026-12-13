@@ -16,6 +16,19 @@ android {
         versionName = "1.0"
     }
 
+    // Firma fija: permite instalar versiones nuevas encima sin perder las obras.
+    signingConfigs {
+        getByName("debug") {
+            val fija = file("debug.keystore")
+            if (fija.exists()) {
+                storeFile = fija
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildFeatures { compose = true }
 
     compileOptions {
