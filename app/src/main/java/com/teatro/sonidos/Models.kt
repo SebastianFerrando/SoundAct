@@ -6,6 +6,7 @@ data class Sound(
     val name: String,
     val fileName: String,
     val loop: Boolean = false,
+    val volume: Float = 1f,
 )
 
 /** Un sonido asociado a un trozo del guion (posiciones dentro del texto completo). */
