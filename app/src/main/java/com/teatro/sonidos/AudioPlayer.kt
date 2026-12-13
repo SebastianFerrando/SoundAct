@@ -9,14 +9,18 @@ import java.io.File
 class AudioPlayer {
     private val players = mutableStateMapOf<String, MediaPlayer>()
 
-    fun isPlaying(soundId: String) = players.containsKey(soundId)
+    private fun key(soundId: String, reversed: Boolean) = if (reversed) "$soundId:reves" else soundId
+
+    fun isPlaying(soundId: String, reversed: Boolean = false) =
+        players.containsKey(key(soundId, reversed))
 
     val anyPlaying: Boolean get() = players.isNotEmpty()
 
     /** Reproduce, o detiene si ya estaba sonando. Devuelve false si el archivo falla. */
-    fun toggle(sound: Sound, file: File): Boolean {
-        if (isPlaying(sound.id)) {
-            stop(sound.id)
+    fun toggle(sound: Sound, file: File, reversed: Boolean = false): Boolean {
+        val key = key(sound.id, reversed)
+        if (players.containsKey(key)) {
+            release(key)
             return true
         }
         val player = MediaPlayer()
@@ -29,11 +33,12 @@ class AudioPlayer {
             )
             player.setDataSource(file.absolutePath)
             player.isLooping = sound.loop
-            player.setOnCompletionListener { stop(sound.id) }
-            player.setOnErrorListener { _, _, _ -> stop(sound.id); true }
+            player.setVolume(sound.volume, sound.volume)
+            player.setOnCompletionListener { release(key) }
+            player.setOnErrorListener { _, _, _ -> release(key); true }
             player.prepare()
             player.start()
-            players[sound.id] = player
+            players[key] = player
             true
         } catch (e: Exception) {
             player.release()
@@ -42,14 +47,26 @@ class AudioPlayer {
     }
 
     fun setLoop(soundId: String, loop: Boolean) {
-        players[soundId]?.isLooping = loop
+        players[key(soundId, false)]?.isLooping = loop
+        players[key(soundId, true)]?.isLooping = loop
     }
 
+    fun setVolume(soundId: String, volume: Float) {
+        players[key(soundId, false)]?.setVolume(volume, volume)
+        players[key(soundId, true)]?.setVolume(volume, volume)
+    }
+
+    private fun release(key: String) {
+        players.remove(key)?.release()
+    }
+
+    /** Detiene el sonido, tanto normal como al revés. */
     fun stop(soundId: String) {
-        players.remove(soundId)?.release()
+        release(key(soundId, false))
+        release(key(soundId, true))
     }
 
     fun stopAll() {
-        players.keys.toList().forEach { stop(it) }
+        players.keys.toList().forEach { release(it) }
     }
 }

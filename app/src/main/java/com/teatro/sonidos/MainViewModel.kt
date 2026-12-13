@@ -130,6 +130,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // Sonidos cuya copia al revés se está creando.
+    private val preparing = mutableSetOf<String>()
+
+    fun toggleReversed(playId: String, sound: Sound) {
+        val file = repository.reversedFile(sound)
+        if (player.isPlaying(sound.id, true) || file.exists()) {
+            if (!player.toggle(sound, file, reversed = true)) {
+                file.delete()
+                message("No se puede reproducir «${sound.name}» al revés.")
+            }
+            return
+        }
+        if (!preparing.add(sound.id)) return
+        viewModelScope.launch {
+            loading = true
+            try {
+                withContext(Dispatchers.IO) { AudioReverser.reverse(repository.audioFile(sound), file) }
+                // Mientras se preparaba se pudo eliminar el sonido o salir de la obra.
+                val current = openPlay?.takeIf { it.id == playId }?.sounds?.firstOrNull { it.id == sound.id }
+                if (current != null) player.toggle(current, file, reversed = true)
+            } catch (e: Exception) {
+                message("No se pudo invertir «${sound.name}»: ${e.message}")
+            } catch (e: OutOfMemoryError) {
+                message("No hay memoria suficiente para invertir «${sound.name}».")
+            }
+            preparing.remove(sound.id)
+            loading = false
+        }
+    }
+
+    /** Cambia el volumen al instante; se guarda al soltar el control con saveVolume(). */
+    fun setVolume(playId: String, soundId: String, volume: Float) {
+        val index = plays.indexOfFirst { it.id == playId }
+        if (index < 0) return
+        player.setVolume(soundId, volume)
+        plays[index] = plays[index].copy(
+            sounds = plays[index].sounds.map { if (it.id == soundId) it.copy(volume = volume) else it }
+        )
+    }
+
+    fun saveVolume() = persist()
+
     fun renameSound(playId: String, soundId: String, name: String) = modify(playId) { play ->
         play.copy(sounds = play.sounds.map { if (it.id == soundId) it.copy(name = name.trim()) else it })
     }

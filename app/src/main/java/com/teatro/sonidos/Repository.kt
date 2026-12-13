@@ -25,6 +25,9 @@ class Repository(private val context: Context) {
 
     fun audioFile(sound: Sound) = File(audioDir, sound.fileName)
 
+    /** Copia al revés; se crea la primera vez que se usa. */
+    fun reversedFile(sound: Sound) = File(context.cacheDir, "reverso/${sound.id}.wav")
+
     /** Copia el audio para que siga disponible aunque se borre o mueva el original. */
     fun importSound(uri: Uri): Sound {
         val original = context.displayName(uri)
@@ -45,6 +48,7 @@ class Repository(private val context: Context) {
 
     fun deleteAudio(sound: Sound) {
         audioFile(sound).delete()
+        reversedFile(sound).delete()
     }
 
     fun load(): List<Play> {
@@ -57,7 +61,7 @@ class Repository(private val context: Context) {
                     title = p.getString("title"),
                     script = p.getString("script"),
                     sounds = p.getJSONArray("sounds").objects().map { s ->
-                        Sound(s.getString("id"), s.getString("name"), s.getString("file"), s.getBoolean("loop"))
+                        Sound(s.getString("id"), s.getString("name"), s.getString("file"), s.getBoolean("loop"), s.optDouble("volume", 1.0).toFloat())
                     },
                     cues = p.getJSONArray("cues").objects().map { c ->
                         Cue(c.getString("id"), c.getString("sound"), c.getInt("start"), c.getInt("end"), c.getString("text"), c.optInt("color", 0))
@@ -76,7 +80,7 @@ class Repository(private val context: Context) {
         plays.forEach { play ->
             val sounds = JSONArray()
             play.sounds.forEach {
-                sounds.put(JSONObject().put("id", it.id).put("name", it.name).put("file", it.fileName).put("loop", it.loop))
+                sounds.put(JSONObject().put("id", it.id).put("name", it.name).put("file", it.fileName).put("loop", it.loop).put("volume", it.volume.toDouble()))
             }
             val cues = JSONArray()
             play.cues.forEach {
